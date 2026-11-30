@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/compose-native-maven"
           curl --fail --location --retry 3 \
-            "https://github.com/dawn-used-yeet-alt/compose-native/releases/download/v1.13.0-rc01-patched/compose-native-linux-x64-maven.tar.gz" \
+            "https://github.com/dawn-used-yeet-alt/compose-native/releases/download/v1.13.0-rc01-patched2/compose-native-linux-x64-maven.tar.gz" \
             --output "$RUNNER_TEMP/compose-native-linux-x64-maven.tar.gz"
           tar -xzf "$RUNNER_TEMP/compose-native-linux-x64-maven.tar.gz" -C "$RUNNER_TEMP/compose-native-maven"
           echo "COMPOSE_NATIVE_MAVEN_REPO=$RUNNER_TEMP/compose-native-maven" >> "$GITHUB_ENV"

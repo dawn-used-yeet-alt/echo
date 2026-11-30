@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -23,6 +24,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalPlatformAccentColor
+import androidx.compose.ui.window.TitleBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
@@ -88,6 +90,7 @@ fun main() = application {
         state = windowState,
         title = stringResource(Res.string.app_name),
         icon = painterResource(Res.drawable.compose_multiplatform),
+        titleBar = TitleBar.Auto(foreground = if (isDarkTheme) Color.White else Color.Black),
         onKeyEvent = { event ->
             when (event.key) {
                 Key.Escape -> {
