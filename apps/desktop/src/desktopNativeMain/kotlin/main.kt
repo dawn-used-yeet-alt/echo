@@ -24,8 +24,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalPlatformAccentColor
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.TitleBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
@@ -71,7 +69,6 @@ fun main() = application {
     val windowState =
         rememberWindowState(
             position = WindowPosition.Aligned(Alignment.Center),
-            size = DpSize((960 * InitialDensityMultiplier).dp, (640 * InitialDensityMultiplier).dp),
         )
     val fullscreenControl = remember(windowState) {
         var placementBeforeFullscreen = WindowPlacement.Floating
