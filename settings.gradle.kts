@@ -1,5 +1,17 @@
 pluginManagement {
     repositories {
+        val composeNativeMavenRepo =
+            providers.gradleProperty("composeNativeMavenRepo")
+                .orElse(providers.environmentVariable("COMPOSE_NATIVE_MAVEN_REPO"))
+                .orNull
+        if (!composeNativeMavenRepo.isNullOrBlank()) {
+            maven {
+                url = uri(file(composeNativeMavenRepo))
+                content {
+                    includeGroupByRegex("""dev\.brahmkshatriya\.(compose|androidx)(\..*)?""")
+                }
+            }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -9,6 +21,18 @@ pluginManagement {
 dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
+        val composeNativeMavenRepo =
+            providers.gradleProperty("composeNativeMavenRepo")
+                .orElse(providers.environmentVariable("COMPOSE_NATIVE_MAVEN_REPO"))
+                .orNull
+        if (!composeNativeMavenRepo.isNullOrBlank()) {
+            maven {
+                url = uri(file(composeNativeMavenRepo))
+                content {
+                    includeGroupByRegex("""dev\.brahmkshatriya\.(compose|androidx)(\..*)?""")
+                }
+            }
+        }
         google()
         mavenCentral()
         maven("https://packages.jetbrains.team/maven/p/cmp/dev") {

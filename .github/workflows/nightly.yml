@@ -13,51 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4
-      - name: Install Android SDK
-        run: |
-          compile_sdk=$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["compileSdk"])')
-          sdkmanager "platforms;android-$compile_sdk" 'build-tools;37.0.0'
-      - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :apps:android:assembleRelease
-      - uses: actions/upload-artifact@v4
-        with:
-          name: echo-android-apk
-          path: apps/android/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  web:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :apps:web:wasmJsBrowserDistribution
-      - name: Package web distribution
-        run: |
-          cd apps/web/build/dist/wasmJs/productionExecutable
-          zip -r "$GITHUB_WORKSPACE/echo-web.zip" .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: echo-web
-          path: echo-web.zip
-          if-no-files-found: error
-          retention-days: 14
-
   linux:
     strategy:
       fail-fast: false
@@ -67,67 +22,37 @@ jobs:
             arch: x64
             appimage_arch: x86_64
             task: packageLinuxX64ReleaseAppImage
-          - runner: ubuntu-24.04
-            arch: arm64
-            appimage_arch: aarch64
-            task: packageLinuxArm64ReleaseAppImage
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install patched Compose Native Maven repository
+        run: |
+          mkdir -p "$RUNNER_TEMP/compose-native-maven"
+          curl --fail --location --retry 3 \
+            "https://github.com/dawn-used-yeet-alt/compose-native/releases/download/v1.13.0-rc01-patched/compose-native-linux-x64-maven.tar.gz" \
+            --output "$RUNNER_TEMP/compose-native-linux-x64-maven.tar.gz"
+          tar -xzf "$RUNNER_TEMP/compose-native-linux-x64-maven.tar.gz" -C "$RUNNER_TEMP/compose-native-maven"
+          echo "COMPOSE_NATIVE_MAVEN_REPO=$RUNNER_TEMP/compose-native-maven" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v6
       - name: Install native build dependencies
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          if [[ "$TARGET_ARCH" == "arm64" ]]; then
-            sudo dpkg --add-architecture arm64
-            sudo sed -i '/^Architectures:/d' /etc/apt/sources.list.d/ubuntu.sources
-            sudo sed -i '/^Types: deb$/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-            sudo tee /etc/apt/sources.list.d/ubuntu-arm64.sources >/dev/null <<'EOF'
-          Types: deb
-          URIs: http://ports.ubuntu.com/ubuntu-ports/
-          Suites: noble noble-updates noble-backports noble-security
-          Components: main restricted universe multiverse
-          Architectures: arm64
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          EOF
-            sudo apt-get update
-            # Keep GLib's generators and Python on the host architecture. QEMU satisfies
-            # target GLib's interpreter dependency without replacing the host Python.
-            sudo apt-get install --yes build-essential cmake ninja-build pkg-config patchelf \
-              python3:amd64 libglib2.0-dev-bin:amd64 qemu-user:amd64 \
-              gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-              libdbus-1-dev:arm64 libfontconfig1-dev:arm64 libfreetype6-dev:arm64 \
-              libglib2.0-dev:arm64 libgstreamer1.0-dev:arm64 \
-              libgstreamer-plugins-base1.0-dev:arm64 libpulse-dev:arm64 \
-              libgl1-mesa-dev:arm64 libegl1-mesa-dev:arm64 libwayland-dev:arm64 \
-              libx11-dev:arm64 libxext-dev:arm64 libxrandr-dev:arm64 libxcursor-dev:arm64 \
-              libxi-dev:arm64 libxinerama-dev:arm64 libxss-dev:arm64 libxkbcommon-dev:arm64 \
-              libpng-dev:arm64 libxtst-dev:arm64 zlib1g-dev:arm64
-          else
-            sudo apt-get update
-            sudo apt-get install --yes build-essential cmake ninja-build pkg-config libdbus-1-dev \
-              libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev \
-              libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libegl1-mesa-dev \
-              libwayland-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-              libxi-dev libxinerama-dev libxss-dev libxkbcommon-dev libpng-dev libxtst-dev \
-              zlib1g-dev patchelf
-          fi
+          sudo apt-get update
+          sudo apt-get install --yes build-essential cmake ninja-build pkg-config libdbus-1-dev \
+            libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev \
+            libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libwayland-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxinerama-dev libxss-dev libxkbcommon-dev libpng-dev libxtst-dev \
+            zlib1g-dev patchelf
       - name: Verify native link dependencies
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          if [[ "$TARGET_ARCH" == "arm64" ]]; then
-            export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
-          fi
           pkg-config --print-errors --exists gio-2.0 gstreamer-app-1.0 gstreamer-video-1.0 libpulse
       - name: Install SDL 3
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           SDL_COMMIT=5d7167cbc98d1a47a940b4092b3505ebd2b95a95
           SDL_ARCHIVE="$RUNNER_TEMP/SDL-$SDL_COMMIT.tar.gz"
@@ -138,35 +63,19 @@ jobs:
           echo 'aa9e30210a0886af6ff9e62b3fb064c94e458803f0772e44e3d60e693127ad62  '"$SDL_ARCHIVE" | sha256sum --check
           tar -xzf "$SDL_ARCHIVE" -C "$RUNNER_TEMP"
 
-          if [[ "$TARGET_ARCH" == "arm64" ]]; then
-            export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
-            cmake -S "$SDL_SOURCE" -B "$RUNNER_TEMP/sdl3-build" \
-              -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-              -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
-              -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
-              -DCMAKE_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu \
-              -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3-arm64" -DCMAKE_INSTALL_LIBDIR=lib \
-              -DSDL_REVISION=SDL-3.5.0-5d7167cbc98d1a47a940b4092b3505ebd2b95a95-5783dfb-compatible \
-              -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF
-            cmake --build "$RUNNER_TEMP/sdl3-build" --parallel 3
-            cmake --install "$RUNNER_TEMP/sdl3-build"
-            echo "LINUX_ARM64_NATIVE_LIBRARY_DIRS=$RUNNER_TEMP/sdl3-arm64/lib:/usr/lib/aarch64-linux-gnu" >> "$GITHUB_ENV"
-          else
-            dbus_arch_include="$(pkg-config --variable=libdir dbus-1)/dbus-1.0/include"
-            sudo mkdir -p /usr/lib/dbus-1.0
-            if [[ ! -e /usr/lib/dbus-1.0/include ]]; then
-              sudo ln -s "$dbus_arch_include" /usr/lib/dbus-1.0/include
-            fi
-            cmake -S "$SDL_SOURCE" -B "$RUNNER_TEMP/sdl3-build" \
-              -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
-              -DSDL_REVISION=SDL-3.5.0-5d7167cbc98d1a47a940b4092b3505ebd2b95a95-5783dfb-compatible \
-              -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF
-            cmake --build "$RUNNER_TEMP/sdl3-build" --parallel 3
-            sudo cmake --install "$RUNNER_TEMP/sdl3-build"
-            sudo ldconfig
+          dbus_arch_include="$(pkg-config --variable=libdir dbus-1)/dbus-1.0/include"
+          sudo mkdir -p /usr/lib/dbus-1.0
+          if [[ ! -e /usr/lib/dbus-1.0/include ]]; then
+            sudo ln -s "$dbus_arch_include" /usr/lib/dbus-1.0/include
           fi
+          cmake -S "$SDL_SOURCE" -B "$RUNNER_TEMP/sdl3-build" \
+            -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+            -DSDL_REVISION=SDL-3.5.0-5d7167cbc98d1a47a940b4092b3505ebd2b95a95-5783dfb-compatible \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/sdl3-build" --parallel 3
+          sudo cmake --install "$RUNNER_TEMP/sdl3-build"
+          sudo ldconfig
       - name: Install appimagetool
         env:
           ARCH: ${{ matrix.appimage_arch }}
@@ -177,114 +86,12 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
           echo 'APPIMAGE_EXTRACT_AND_RUN=1' >> "$GITHUB_ENV"
-      # Compose Native beta01's AppDir task captures Project in a provider.
+      # Compose Native's AppDir task captures Project in a provider.
       # Disable configuration caching only for Linux packaging until the plugin is fixed.
       - run: ./gradlew --no-configuration-cache :apps:desktop:${{ matrix.task }}
       - uses: actions/upload-artifact@v4
         with:
           name: echo-linux-${{ matrix.arch }}
           path: apps/desktop/build/distributions/*.AppImage
-          if-no-files-found: error
-          retention-days: 14
-
-  windows:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-      - run: .\gradlew.bat :apps:desktop:packageWindowsX64ReleaseZip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: echo-windows-x64
-          path: apps/desktop/build/distributions/*-windows-x86_64.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            artifact_arch: x64
-            task: packageMacosX64ReleaseDmg
-          - runner: macos-15
-            artifact_arch: arm64
-            task: packageMacosArm64ReleaseDmg
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-      - run: brew install sdl3
-      - run: ./gradlew :apps:desktop:${{ matrix.task }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: echo-macos-${{ matrix.artifact_arch }}
-          path: apps/desktop/build/distributions/*.dmg
-          if-no-files-found: error
-          retention-days: 14
-
-  ios:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Build unsigned iOS device app
-        run: |
-          xcodebuild -project apps/ios/iosApp.xcodeproj -scheme iosApp \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/echo-ios-build" \
-            CODE_SIGNING_ALLOWED=NO build
-      - name: Package iOS app
-        run: |
-          mkdir -p "$RUNNER_TEMP/echo-ios-package/Payload"
-          ditto "$RUNNER_TEMP/echo-ios-build/Build/Products/Release-iphoneos/Echo.app" \
-            "$RUNNER_TEMP/echo-ios-package/Payload/Echo.app"
-          ditto -c -k --sequesterRsrc --keepParent \
-            "$RUNNER_TEMP/echo-ios-package/Payload" \
-            "$GITHUB_WORKSPACE/echo-ios-arm64-unsigned.ipa"
-      - name: Verify packaged Compose resources
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          resources = Path("client/build/generated/compose/resourceGenerator/assembledResources/iosArm64Main/composeResources")
-          files = sorted(path for path in resources.rglob("*") if path.is_file())
-          if not files:
-              raise SystemExit("No assembled iOS Compose resources found")
-
-          bundle_root = "Payload/Echo.app/compose-resources/composeResources/"
-          with ZipFile("echo-ios-arm64-unsigned.ipa") as ipa:
-              for resource in files:
-                  entry = bundle_root + resource.relative_to(resources).as_posix()
-                  if entry not in ipa.namelist():
-                      raise SystemExit(f"Missing Compose resource in IPA: {entry}")
-                  if ipa.read(entry) != resource.read_bytes():
-                      raise SystemExit(f"Compose resource differs in IPA: {entry}")
-
-              font = bundle_root + "echo.client.generated.resources/font/GoogleSansFlex.ttf"
-              source = Path("client/src/commonMain/composeResources/font/GoogleSansFlex.ttf")
-              if ipa.read(font) != source.read_bytes():
-                  raise SystemExit("Bundled GoogleSansFlex.ttf differs from its source")
-
-          print(f"Verified {len(files)} Compose resources and GoogleSansFlex.ttf in IPA")
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: echo-ios-arm64-unsigned
-          path: echo-ios-arm64-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
