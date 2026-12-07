@@ -359,7 +359,7 @@ internal fun KineticShapesBackground(
                     )
                     // Clip only the overlapping bounds. This avoids constructing new
                     // intersection paths on the UI thread for each pair on every frame.
-                    for ((a, path, bounds) in baseShapes) for ((b, path1, bounds1) in tertiaryShapes) {
+                    for ([a, path, bounds] in baseShapes) for ([b, path1, bounds1] in tertiaryShapes) {
                         if (!bounds.overlaps(bounds1)) continue
                         val overlap = bounds.intersect(bounds1)
                         clipRect(overlap.left, overlap.top, overlap.right, overlap.bottom) {

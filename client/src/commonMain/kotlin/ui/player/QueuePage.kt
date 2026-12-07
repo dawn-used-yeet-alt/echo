@@ -241,7 +241,7 @@ fun QueuePage(
             val model = currentGeometry
             val offset =
                 model.scrollOffsetForThumb(position, listState.layoutInfo.viewportSize.height)
-            val (index, itemOffset) = model.positionAt(offset)
+            val [index, itemOffset] = model.positionAt(offset)
             listState.requestScrollToItem(index, itemOffset)
         }
     }
@@ -958,7 +958,7 @@ internal fun PlayerIconButtonGroup(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        buttons.forEachIndexed { index, (label, icon, onActivate, selected) ->
+        buttons.forEachIndexed { index, (label, icon, onClick, selected) ->
             if (index == 1) middleItem?.invoke(this)
             customItem(
                 {
@@ -985,7 +985,7 @@ internal fun PlayerIconButtonGroup(
                         }
                     val width = if (middleItem == null) Modifier.weight(1f) else Modifier.width(64.dp)
                     Button(
-                        onClick = onActivate,
+                        onClick = onClick,
                         enabled = interactive,
                         interactionSource = source,
                         shape = buttonShape,
@@ -1022,7 +1022,7 @@ internal fun PlayerIconButtonGroup(
                     DropdownMenuItem(
                         text = { Text(label) },
                         onClick = {
-                            onActivate()
+                            onClick()
                             it.dismiss()
                         },
                         enabled = interactive,

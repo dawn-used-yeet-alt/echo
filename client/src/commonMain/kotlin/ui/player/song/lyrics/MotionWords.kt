@@ -12,7 +12,7 @@ data class MotionWord(val text: String, val startMs: Long, val endMs: Long)
  */
 fun groupMotionWords(lines: List<WordsLyric>): List<MotionWord> =
     buildList {
-            for ((_, _, tokens) in lines) {
+            for ([_, _, tokens] in lines) {
                 val text = StringBuilder()
                 var startMs = 0L
                 var endMs = 0L
@@ -41,7 +41,7 @@ fun groupMotionWords(lines: List<WordsLyric>): List<MotionWord> =
                     text.append(fragment)
                 }
 
-                for ((source, startMs1, endMs1, trailingSpace) in tokens) {
+                for ([source, startMs1, endMs1, trailingSpace] in tokens) {
                     val duration = (endMs1 - startMs1).coerceAtLeast(0L)
                     var cursor = 0
                     while (cursor < source.length) {

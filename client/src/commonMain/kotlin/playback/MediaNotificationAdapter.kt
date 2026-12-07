@@ -160,7 +160,7 @@ class MediaNotificationAdapter(
                 availableActions = actions,
                 buttons = notificationButtons,
                 liked = state.favourite.takeIf { state.media != null },
-                volume = state.volume.toDouble(),
+                volume = state.volume.coerceAtMost(1f).toDouble(),
                 shuffle = state.shuffle,
                 repeatMode =
                     when (state.repeatMode) {

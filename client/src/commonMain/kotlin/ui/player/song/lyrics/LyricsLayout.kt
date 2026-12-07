@@ -92,7 +92,7 @@ fun rememberFullLyricsLineLayouts(
                             is WordsLyric -> line.translations
                             is LineLyric -> line.translations
                         }
-                    for ((_, text1) in translations) height +=
+                    for ([_, text1] in translations) height +=
                         gapPx +
                             measurer
                                 .measure(

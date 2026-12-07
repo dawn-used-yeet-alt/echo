@@ -90,7 +90,7 @@ fun ExpandedTimeline(
     val quality = session.qualityFor(i) ?: return
     var showRemainingTime by remember { mutableStateOf(false) }
     val timeLabels by rememberTimelineLabels(timelineState, showRemainingTime)
-    val (currentTimeLabel, endLabel) = timeLabels
+    val [currentTimeLabel, endLabel] = timeLabels
     val mergedStyle = LocalTextStyle.current.merge(typography.labelLarge)
     val coverWidthSpec = motionScheme.defaultSpatialSpec<IntSize>()
     val metadataArtworkVisible = lyricsVisible || showCompactArtwork

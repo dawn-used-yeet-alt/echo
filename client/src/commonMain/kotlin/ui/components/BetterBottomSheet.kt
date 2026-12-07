@@ -239,7 +239,7 @@ internal fun BetterBottomSheet(
                 },
                 { snackBarHost(betterSheet.snackBarHostState) },
             ),
-        ) { (body, bar, sheet, snackbar), constraints ->
+        ) { [body, bar, sheet, snackbar], constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val peek = peekHeight.roundToPx().coerceIn(0, height)

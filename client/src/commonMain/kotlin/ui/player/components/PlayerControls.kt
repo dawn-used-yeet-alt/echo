@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.brahmkshatriya.echo.app.platform.hasTouchInput
+import dev.brahmkshatriya.echo.app.playback.MaxPlaybackVolume
 import dev.brahmkshatriya.echo.app.playback.PlayerTimelineState
 import dev.brahmkshatriya.echo.app.playback.RepeatMode
 import dev.brahmkshatriya.echo.app.ui.components.MorphingProgressIconButton
@@ -69,6 +72,7 @@ import dev.brahmkshatriya.echo.app.ui.components.SwitchingIcon
 import dev.brahmkshatriya.echo.app.ui.components.TransparentIconButton
 import dev.brahmkshatriya.echo.app.ui.components.animatedPolygonIconShape
 import dev.brahmkshatriya.echo.app.ui.components.playbackTrackClover6Sided
+import dev.brahmkshatriya.echo.app.ui.components.snapSliderValue
 import dev.brahmkshatriya.echo.app.ui.player.artwork.LocalPlayerFavouriteAccent
 import dev.brahmkshatriya.echo.app.ui.player.artwork.favouriteButtonPalette
 import dev.brahmkshatriya.echo.app.ui.theme.playerItemBackgroundColor
@@ -91,6 +95,9 @@ import echo.client.generated.resources.ic_skip_previous_32
 import echo.client.generated.resources.ic_volume_off
 import echo.client.generated.resources.ic_volume_up
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.expm1
+import kotlin.math.ln
+import kotlin.math.ln1p
 import kotlin.math.roundToInt
 
 @Composable
@@ -280,7 +287,7 @@ fun Controller(
         val skipSize = (transportWidth / 3).coerceAtMost(56.dp)
         val playSize = (transportWidth - skipSize * 2).coerceAtMost(52.dp)
         // The filled and unfilled vectors have different visible widths in their 24 dp assets.
-        val (shuffleHalfWidth, repeatHalfWidth) = controllerEdgeIconHalfWidths(
+        val [shuffleHalfWidth, repeatHalfWidth] = controllerEdgeIconHalfWidths(
             shuffleEnabled,
             repeatMode
         )
@@ -359,7 +366,7 @@ fun MoreButton(modifier: Modifier = Modifier, alignToEnd: Boolean = false) {
 @Composable
 fun LikeToggle(favourite: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
-    val (accent, onAccent) = playerItemBackgroundColor.favouriteButtonPalette(
+    val [accent, onAccent] = playerItemBackgroundColor.favouriteButtonPalette(
         dark = colorScheme.background.luminance() < 0.20f,
         artworkAccent = LocalPlayerFavouriteAccent.current,
     )
@@ -436,7 +443,7 @@ fun Timeline(
 
     var showRemainingTime by remember { mutableStateOf(false) }
     val timeLabels = rememberTimelineLabels(timelineState, showRemainingTime)
-    val (currentTimeLabel, endLabel) = timeLabels.value
+    val [currentTimeLabel, endLabel] = timeLabels.value
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = currentTimeLabel,
@@ -506,6 +513,18 @@ fun PlayerSlider(
     )
 }
 
+private const val VolumeSliderStep = 0.05f
+
+// A 40 dB logarithmic taper, shifted so the left endpoint is exactly mute.
+private val VolumeSliderLogSpan = 40f * ln(10f) / 20f
+private val VolumeSliderGainSpan = expm1(VolumeSliderLogSpan)
+
+private fun volumeToSliderPosition(volume: Float): Float =
+    if (volume > 1f) volume else ln1p(volume * VolumeSliderGainSpan) / VolumeSliderLogSpan
+
+private fun sliderPositionToVolume(position: Float): Float =
+    if (position > 1f) position else expm1(position * VolumeSliderLogSpan) / VolumeSliderGainSpan
+
 @Composable
 fun VolumeAdjuster(
     position: FloatState,
@@ -535,11 +554,14 @@ fun VolumeAdjuster(
     val isSliderDragged = sliderInteraction.collectIsDraggedAsState()
     val currentVolume by rememberUpdatedState(position)
     val currentOnVolumeChange by rememberUpdatedState(onVolumeChange)
+    val volumeRange = 0f..MaxPlaybackVolume
+    val sliderSteps = (MaxPlaybackVolume / VolumeSliderStep).roundToInt() - 1
+    val boosted = position.floatValue > 1f
 
     fun toggleMute() =
         onVolumeChange(
             if (position.floatValue > 0f) 0f
-            else lastAudiblePosition.floatValue.coerceAtLeast(0.01f)
+            else lastAudiblePosition.floatValue.takeIf { it > 0f } ?: 0.01f
         )
 
     val volumeButton: @Composable () -> Unit = {
@@ -567,7 +589,11 @@ fun VolumeAdjuster(
             modifier.height(buttonSize + pillPadding * 2)
                 .clip(RoundedCornerShape(100))
                 .hoverable(interactionSource)
-                .pointerInput(Unit) {
+                .pointerInput(volumeRange, sliderSteps) {
+                    // Compose Desktop reports one wheel notch as 40 dp of scroll.
+                    val wheelNotchPx = 40.dp.toPx()
+                    var wheelPosition = 0f
+                    var lastWheelVolume: Float? = null
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -579,9 +605,21 @@ fun VolumeAdjuster(
                             if (delta == 0f) continue
                             // Own the gesture even when volume is already at its limit.
                             event.changes.forEach { it.consume() }
-                            currentOnVolumeChange(
-                                (currentVolume.floatValue - delta * 0.0015f).coerceIn(0f, 1f)
-                            )
+                            val volume = currentVolume.floatValue
+                            val sliderPosition = volumeToSliderPosition(volume)
+                            // Keep fractional wheel input until it reaches the next step.
+                            if (volume != lastWheelVolume) wheelPosition = sliderPosition
+                            wheelPosition =
+                                (wheelPosition - delta / wheelNotchPx * VolumeSliderStep).coerceIn(volumeRange)
+                            var targetPosition = snapSliderValue(wheelPosition, volumeRange, sliderSteps)
+                            if (sliderPosition < 1f && targetPosition >= 1f) {
+                                // Reaching the end of the normal track uses up this scroll.
+                                wheelPosition = 1f
+                                targetPosition = 1f
+                            }
+                            val targetVolume = sliderPositionToVolume(targetPosition)
+                            lastWheelVolume = targetVolume
+                            if (targetVolume != volume) currentOnVolumeChange(targetVolume)
                         }
                     }
                 }
@@ -606,17 +644,27 @@ fun VolumeAdjuster(
                     .padding(start = 12.dp, end = 4.dp)
             }
             SquigglySlider(
-                value = { position.floatValue },
-                modifier = sliderModifier.semantics { contentDescription = "Volume" }
+                value = { volumeToSliderPosition(position.floatValue) },
+                modifier = sliderModifier
+                    .semantics {
+                        contentDescription = "Volume"
+                        stateDescription = "${(volumeToSliderPosition(position.floatValue) * 100f).roundToInt()}%"
+                    }
                     .pointerHoverIcon(PointerIcon.Hand),
                 interactionSource = sliderInteraction,
-                onValueChange = onVolumeChange,
+                onValueChange = { onVolumeChange(sliderPositionToVolume(it)) },
+                valueRange = volumeRange,
+                steps = sliderSteps,
+                wrapAt = 1f,
+                wrapDragThreshold = 12.dp,
+                wrappedTrackColor = colorScheme.primary,
                 squiggleAmplitude = 0f,
                 trackStrokeWidth = 4.dp,
                 draggedTrackStrokeWidth = 8.dp,
                 thumbSize = DpSize(4.dp, 20.dp),
-                activeColor = colorScheme.primary,
-                inactiveColor = colorScheme.primary.copy(0.25f),
+                activeColor = if (boosted) colorScheme.error else colorScheme.primary,
+                inactiveColor = if (boosted) Color.Transparent else colorScheme.primary.copy(0.25f),
+                stopIndicatorColor = colorScheme.primary,
             )
         }
         if (!sliderAfterIcon) volumeButton()

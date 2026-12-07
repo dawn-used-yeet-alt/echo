@@ -443,7 +443,7 @@ fun ScaledTopAppBar(
             val collapsedTitleX = startInsetPx + collapsedTitleStartSpace + horizontalPaddingPx
 
             if (collapsedTitleCache.width != collapsedMaxTitleWidth) {
-                val (visibleEnd, collapsedText) =
+                val [visibleEnd, collapsedText] =
                     resolveCollapsedTitle(
                         text = title,
                         maxWidth = collapsedMaxTitleWidth,

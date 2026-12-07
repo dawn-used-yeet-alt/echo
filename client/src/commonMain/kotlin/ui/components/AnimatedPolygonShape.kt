@@ -89,8 +89,8 @@ internal class ContourMappedMorph(
     fun pathAt(progress: Float): Path {
         val pairs = pairs ?: return morph.toPath(progress)
         return Path().apply {
-            for ((index, pair) in pairs.withIndex()) {
-                val (a, b) = pair
+            for ([index, pair] in pairs.withIndex()) {
+                val [a, b] = pair
                 fun point(i: Int) = a[i] + (b[i] - a[i]) * progress
                 if (index == 0) moveTo(point(0), point(1))
                 cubicTo(point(2), point(3), point(4), point(5), point(6), point(7))

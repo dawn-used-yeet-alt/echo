@@ -590,7 +590,7 @@ class KineticShapesSimulation(
                 body.spin *= (1f - 0.12f * h)
                 body.rebuild()
             }
-            for ((i, element) in bodies.withIndex()) {
+            for ([i, element] in bodies.withIndex()) {
                 for (j in i + 1 until bodies.size) {
                     val a = element
                     val b = bodies[j]

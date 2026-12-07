@@ -67,6 +67,9 @@ import kotlin.math.sqrt
  * remains continuous across a gap; the gaps are purely visual. This makes them suitable for things
  * such as chapter or media-segment boundaries. [waveSpeed] follows Material's wavy progress
  * indicator convention: by default the wave travels one [squiggleWavelength] per second.
+ * With [wrapAt], dragging past the end starts another pass across [wrappedTrackColor].
+ * [wrapDragThreshold] is the extra drag distance required before that pass starts.
+ * [steps] counts the selectable positions between the endpoints. Zero allows continuous input.
  */
 @Composable
 fun SquigglySlider(
@@ -97,11 +100,17 @@ fun SquigglySlider(
     stopIndicatorColor: Color = activeColor,
     thumbColor: Color = activeColor,
     interactionSource: MutableInteractionSource? = null,
+    wrapAt: Float? = null,
+    wrappedTrackColor: Color = Color.Unspecified,
+    wrapDragThreshold: Dp = 0.dp,
+    steps: Int = 0,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val currentOnValueChange = rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished = rememberUpdatedState(onValueChangeFinished)
     val currentValueRange = rememberUpdatedState(valueRange)
+    val currentValue = rememberUpdatedState(value)
+    val currentSteps = rememberUpdatedState(steps)
     val layoutDirection = LocalLayoutDirection.current
     val waveOffset = remember { Animatable(0f) }
     val isDragged by source.collectIsDraggedAsState()
@@ -156,33 +165,54 @@ fun SquigglySlider(
         }
     }
 
+    val trackRange = valueRange.start..(wrapAt ?: valueRange.endInclusive)
     val segmentGapFractions =
-        remember(segmentGaps, valueRange) { segmentGaps.map { valueFraction(it, valueRange) } }
+        remember(segmentGaps, trackRange) { segmentGaps.map { valueFraction(it, trackRange) } }
 
-    fun valueAt(x: Float, width: Float, thumbWidth: Float): Float {
+    fun passOffset(current: Float): Float =
+        if (wrapAt != null && current > wrapAt) wrapAt - currentValueRange.value.start else 0f
+
+    fun valueAt(
+        x: Float,
+        width: Float,
+        thumbWidth: Float,
+        offset: Float,
+        dragThresholdPx: Float? = null,
+    ): Float {
+        val range = currentValueRange.value
         val trackStart = thumbWidth / 2f
         val trackLength = width - thumbWidth
-        if (trackLength <= 0f) return valueRange.start
-        var fraction = ((x - trackStart) / trackLength).coerceIn(0f, 1f)
+        if (trackLength <= 0f) return range.start
+        var fraction = (x - trackStart) / trackLength
         if (layoutDirection == LayoutDirection.Rtl) fraction = 1f - fraction
-        return valueForFraction(fraction, currentValueRange.value)
+        fraction = when {
+            wrapAt == null || dragThresholdPx == null -> fraction.coerceIn(0f, 1f)
+            offset == 0f && fraction > 1f -> (fraction - dragThresholdPx / trackLength).coerceAtLeast(1f)
+            else -> fraction
+        }
+        val trackSpan = (wrapAt ?: range.endInclusive) - range.start
+        return snapSliderValue(range.start + offset + fraction * trackSpan, range, currentSteps.value)
     }
 
     val inputModifier =
         if (!enabled) Modifier
         else
-            Modifier.pointerInput(source, layoutDirection) {
+            Modifier.pointerInput(source, layoutDirection, wrapAt) {
                 detectTapGestures(
                     onTap = { offset ->
                         currentOnValueChange.value(
-                            valueAt(offset.x, size.width.toFloat(), thumbSize.width.toPx())
+                            valueAt(
+                                offset.x, size.width.toFloat(), thumbSize.width.toPx(),
+                                offset = passOffset(currentValue.value()),
+                            )
                         )
                         currentOnValueChangeFinished.value?.invoke()
                     }
                 )
             }
-                .pointerInput(source, layoutDirection) {
+                .pointerInput(source, layoutDirection, wrapAt, wrapDragThreshold) {
                     var dragInteraction: DragInteraction.Start? = null
+                    var dragPassOffset = 0f
 
                     fun finishDrag(cancelled: Boolean) {
                         dragInteraction?.let { start ->
@@ -196,13 +226,12 @@ fun SquigglySlider(
                     }
 
                     detectDragGestures(
-                        onDragStart = { offset ->
+                        onDragStart = {
                             val start = DragInteraction.Start()
+                            // Keep the pass from the start of the gesture as the thumb wraps.
+                            dragPassOffset = passOffset(currentValue.value())
                             dragInteraction = start
                             source.tryEmit(start)
-                            currentOnValueChange.value(
-                                valueAt(offset.x, size.width.toFloat(), thumbSize.width.toPx())
-                            )
                         },
                         onDragEnd = { finishDrag(cancelled = false) },
                         onDragCancel = { finishDrag(cancelled = true) },
@@ -213,6 +242,8 @@ fun SquigglySlider(
                                     change.position.x,
                                     size.width.toFloat(),
                                     thumbSize.width.toPx(),
+                                    offset = dragPassOffset,
+                                    dragThresholdPx = wrapDragThreshold.toPx(),
                                 )
                             )
                         },
@@ -224,40 +255,44 @@ fun SquigglySlider(
             .onKeyEvent { event ->
                 if (!enabled) return@onKeyEvent false
                 val range = currentValueRange.value
-                val step = (range.endInclusive - range.start) / 100f
+                val trackSpan = (wrapAt ?: range.endInclusive) - range.start
+                val step = if (steps > 0) (range.endInclusive - range.start) / (steps + 1) else trackSpan / 100f
+                val current = value()
                 val direction = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
                 val target =
                     when (event.key) {
                         Key.DirectionRight,
-                        Key.NumPadDirectionRight -> value() + step * direction
+                        Key.NumPadDirectionRight -> current + step * direction
 
                         Key.DirectionLeft,
-                        Key.NumPadDirectionLeft -> value() - step * direction
+                        Key.NumPadDirectionLeft -> current - step * direction
 
                         Key.DirectionUp,
-                        Key.NumPadDirectionUp -> value() + step
+                        Key.NumPadDirectionUp -> current + step
 
                         Key.DirectionDown,
-                        Key.NumPadDirectionDown -> value() - step
+                        Key.NumPadDirectionDown -> current - step
 
                         Key.PageUp,
-                        Key.NumPadPageUp -> value() + step * 10f
+                        Key.NumPadPageUp -> current + trackSpan / 10f
 
                         Key.PageDown,
-                        Key.NumPadPageDown -> value() - step * 10f
+                        Key.NumPadPageDown -> current - trackSpan / 10f
 
                         Key.MoveHome,
                         Key.NumPadMoveHome -> range.start
 
                         Key.MoveEnd,
-                        Key.NumPadMoveEnd -> range.endInclusive
+                        Key.NumPadMoveEnd -> if (wrapAt != null && current <= wrapAt) wrapAt else range.endInclusive
 
                         else -> return@onKeyEvent false
                     }
                 when (event.type) {
                     KeyEventType.KeyDown -> {
                         keyboardSeeking = true
-                        currentOnValueChange.value(target.coerceIn(range.start, range.endInclusive))
+                        val limitedTarget =
+                            if (wrapAt != null && current < wrapAt && target > wrapAt) wrapAt else target
+                        currentOnValueChange.value(snapSliderValue(limitedTarget, range, steps))
                     }
 
                     KeyEventType.KeyUp -> finishKeyboardSeek()
@@ -277,12 +312,12 @@ fun SquigglySlider(
                         ProgressBarRangeInfo(
                             current = value().coerceIn(valueRange.start, valueRange.endInclusive),
                             range = valueRange,
-                            steps = 0,
+                            steps = steps,
                         )
                     if (enabled)
                         setProgress { targetValue ->
                             currentOnValueChange.value(
-                                targetValue.coerceIn(valueRange.start, valueRange.endInclusive)
+                                snapSliderValue(targetValue, valueRange, steps)
                             )
                             currentOnValueChangeFinished.value?.invoke()
                             true
@@ -292,8 +327,9 @@ fun SquigglySlider(
                 .then(inputModifier)
                 .then(keyboardModifier)
     ) {
-        val progress =
-            valueFraction(value().coerceIn(valueRange.start, valueRange.endInclusive), valueRange)
+        val current = value().coerceIn(valueRange.start, valueRange.endInclusive)
+        val offset = passOffset(current)
+        val progress = valueFraction(current - offset, trackRange)
         val bufferedProgress =
             bufferedValue?.invoke()?.takeIf(Float::isFinite)?.let {
                 valueFraction(it.coerceIn(valueRange.start, valueRange.endInclusive), valueRange)
@@ -338,6 +374,7 @@ fun SquigglySlider(
             activeColor = activeColor,
             inactiveColor = inactiveColor,
             bufferedColor = bufferedColor,
+            underlayColor = if (offset > 0f) wrappedTrackColor else Color.Unspecified,
             stopIndicatorColor = stopIndicatorColor,
             thumbColor = thumbColor,
             layoutDirection = layoutDirection,
@@ -366,6 +403,7 @@ private fun DrawScope.drawSlider(
     activeColor: Color,
     inactiveColor: Color,
     bufferedColor: Color,
+    underlayColor: Color,
     stopIndicatorColor: Color,
     thumbColor: Color,
     layoutDirection: LayoutDirection,
@@ -412,33 +450,35 @@ private fun DrawScope.drawSlider(
         val bufferedEnd = bufferedProgress?.let {
             halfThumbTravelInset + trackLength * it.coerceIn(0f, 1f)
         } ?: inactiveStart
+        fun trackPath(start: Float, end: Float) =
+            straightTrackSegmentPath(
+                startX = start,
+                endX = end,
+                trackStart = halfThumbTravelInset,
+                trackEnd = trackEnd,
+                centerY = centerY,
+                strokeWidthPx = strokeWidth,
+                startCornerRadiusPx = if (start <= halfThumbTravelInset) outerCornerRadius else insideCornerRadius,
+                endCornerRadiusPx = if (end >= trackEnd) outerCornerRadius else insideCornerRadius,
+                layoutDirection = layoutDirection,
+            )
+        if (underlayColor != Color.Unspecified) {
+            ranges.forEach { range ->
+                drawPath(trackPath(range.start, range.endInclusive), underlayColor)
+            }
+        }
         ranges.forEach { range ->
             val start = max(range.start, inactiveStart)
             val end = range.endInclusive
             if (end <= start) return@forEach
-            fun pathTo(endX: Float) =
-                straightTrackSegmentPath(
-                    startX = start,
-                    endX = endX,
-                    trackStart = halfThumbTravelInset,
-                    trackEnd = trackEnd,
-                    centerY = centerY,
-                    strokeWidthPx = strokeWidth,
-                    startCornerRadiusPx =
-                        if (start <= halfThumbTravelInset) outerCornerRadius
-                        else insideCornerRadius,
-                    endCornerRadiusPx = if (endX >= trackEnd) outerCornerRadius else insideCornerRadius,
-                    layoutDirection = layoutDirection,
-                )
-
-            val track = pathTo(end)
+            val track = trackPath(start, end)
             when {
                 bufferedEnd <= start -> drawPath(track, inactiveColor)
                 bufferedEnd >= end -> drawPath(track, bufferedColor)
                 else -> {
                     // Paint the buffered and inactive portions separately so their alpha
                     // values don't stack, while keeping the rounded buffer edge.
-                    val buffer = pathTo(bufferedEnd)
+                    val buffer = trackPath(start, bufferedEnd)
                     clipPath(buffer, ClipOp.Difference) { drawPath(track, inactiveColor) }
                     drawPath(buffer, bufferedColor)
                 }
@@ -755,11 +795,15 @@ private fun logicalToPhysicalX(
         LayoutDirection.Rtl -> trackEnd - (x - trackStart)
     }
 
+internal fun snapSliderValue(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int): Float {
+    if (steps <= 0) return value.coerceIn(range)
+    val intervals = steps + 1
+    val tick = (valueFraction(value, range) * intervals).roundToInt()
+    return range.start + (range.endInclusive - range.start) * tick / intervals
+}
+
 private fun valueFraction(value: Float, valueRange: ClosedFloatingPointRange<Float>): Float {
     val length = valueRange.endInclusive - valueRange.start
     if (length <= 0f) return 0f
     return ((value - valueRange.start) / length).coerceIn(0f, 1f)
 }
-
-private fun valueForFraction(fraction: Float, valueRange: ClosedFloatingPointRange<Float>): Float =
-    valueRange.start + (valueRange.endInclusive - valueRange.start) * fraction.coerceIn(0f, 1f)

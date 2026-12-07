@@ -51,7 +51,7 @@ fun rememberLyricsSelections(load: Boolean = true): List<LyricsSelectionItem> {
 }
 
 private suspend fun loadLyricsSelections(): List<LyricsSelectionItem> =
-    lyricsResources.mapNotNull { (path, mediaUri) -> loadLyricsSelection(path, mediaUri) }
+    lyricsResources.mapNotNull { [path, mediaUri] -> loadLyricsSelection(path, mediaUri) }
 
 private val lyricsResources = mapOf(
     "Rap God - Eminem.ttml" to DemoRapGodAudioUrl,

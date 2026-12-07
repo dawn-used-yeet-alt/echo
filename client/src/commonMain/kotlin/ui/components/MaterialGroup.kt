@@ -314,7 +314,7 @@ private fun Modifier.clipToRoundedViewport(
     drawWithCache {
         val path = Path()
         onDrawWithContent {
-            val (topBoundary, bottomBoundary) =
+            val [topBoundary, bottomBoundary] =
                 materialGroupClipInfo(
                     lazyListState = lazyListState,
                     itemKey = itemKey,
@@ -370,7 +370,7 @@ private fun Modifier.clipToRoundedViewport(
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val (topBoundary, bottomBoundary) =
+                            val [topBoundary, bottomBoundary] =
                                 materialGroupClipInfo(
                                     lazyListState = lazyListState,
                                     itemKey = itemKey,

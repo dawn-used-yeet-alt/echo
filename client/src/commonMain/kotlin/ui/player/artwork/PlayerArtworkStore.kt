@@ -84,7 +84,7 @@ class PlayerArtworkStore(
                     val cached = entries[model]
                     val bitmap = cached?.bitmap?.takeIf { cached.sizePx >= size }
                         ?: load(model, size, priority)
-                    val (palette, theme) = if (key == null) cached?.palette to null else withContext(
+                    val [palette, theme] = if (key == null) cached?.palette to null else withContext(
                         Dispatchers.Default
                     ) {
                         val palette = cached?.palette ?: bitmap.generatePalette {

@@ -255,7 +255,7 @@ internal fun DesktopPlayerBottomBar(
         buttons = listOf(
             DesktopPlayerTab.Info to Res.drawable.ic_info,
             DesktopPlayerTab.Queue to Res.drawable.ic_playlist_play,
-        ).map { (tab, icon) ->
+        ).map { [tab, icon] ->
             PlayerIconButton(
                 label = tab.name,
                 icon = icon,

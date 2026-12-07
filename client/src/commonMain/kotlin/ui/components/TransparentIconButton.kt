@@ -217,7 +217,7 @@ internal fun TransparentIconButton(
                         val pressCenter = Offset(x, y)
                         val radius =
                             hypot(maxOf(x, size.width - x), maxOf(y, size.height - y)) * fraction
-                        val (containerColor, iconColor) = pressColors
+                        val [containerColor, iconColor] = pressColors
                         drawCircle(containerColor, radius, pressCenter, alpha = alpha)
 
                         // Tint only the foreground pixels reached by the same circle.

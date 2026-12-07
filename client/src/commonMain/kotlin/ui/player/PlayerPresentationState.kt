@@ -111,7 +111,7 @@ class PlayerPresentationState {
                             add(mode.name)
                             add(state.chromeByMode[mode] == true)
                         }
-                        state.lyricsSources.forEach { (id, index) ->
+                        state.lyricsSources.forEach { [id, index] ->
                             add(id)
                             add(index ?: -1)
                         }

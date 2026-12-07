@@ -116,8 +116,8 @@ fun ShapedVariableText(
         val peak = peakPosition()
         val reveal = horizontalRevealPosition?.invoke()
         val halo = bloom?.invoke()
-        for ((start, end1, baseline, x) in lines) {
-            val value = text.substring(start, end1)
+        for ((start, end, baseline, x) in lines) {
+            val value = text.substring(start, end)
             val base = measurer.measure(
                 value, baseStyle, softWrap = false,
                 constraints = Constraints(maxWidth = Constraints.Infinity)
@@ -129,9 +129,9 @@ fun ShapedVariableText(
                     append(value)
                     var cursor = 0
                     while (cursor < value.length) {
-                        val end =
+                        val wordEnd =
                             base.getWordBoundary(cursor).end.coerceIn(cursor + 1, value.length)
-                        val center = start + (cursor + end - 1) / 2
+                        val center = start + (cursor + wordEnd - 1) / 2
                         val position = glyphPeakPositions?.getOrNull(center) ?: center.toFloat()
                         val weight = quantizeLyricsWeight(
                             lyricsWeightAt(
@@ -140,8 +140,8 @@ fun ShapedVariableText(
                                 text.lastIndex.toFloat()
                             )
                         )
-                        addStyle(SpanStyle(fontWeight = FontWeight(weight)), cursor, end)
-                        cursor = end
+                        addStyle(SpanStyle(fontWeight = FontWeight(weight)), cursor, wordEnd)
+                        cursor = wordEnd
                     }
                 }
                 measurer.measure(

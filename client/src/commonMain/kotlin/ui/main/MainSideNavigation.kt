@@ -372,7 +372,7 @@ private fun RailWithExtensionMenu(
                 )
             },
         ),
-    ) { (rails, scrims, menus), constraints ->
+    ) { [rails, scrims, menus], constraints ->
         val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
         val rail = rails.single().measure(childConstraints)
         val scrim = scrims.singleOrNull()?.measure(childConstraints)
@@ -562,7 +562,7 @@ private fun rememberExtensionBackProgress(expanded: MutableState<Boolean>): Stat
     )
     val fadeSpec = motionScheme.fastEffectsSpec<Float>()
     LaunchedEffect(navigation, expanded, fadeSpec) {
-        snapshotFlow { expanded.value to navigation.transitionState }.collectLatest { (open, transition) ->
+        snapshotFlow { expanded.value to navigation.transitionState }.collectLatest { [open, transition] ->
             when {
                 open && transition is NavigationEventTransitionState.InProgress ->
                     progress.snapTo(

@@ -98,7 +98,7 @@ class PlayerTimelineState(
         // before it has even been submitted to the backend.
         if (isSeeking || deferredSeekMs != null) return
         var resetPosition = discontinuity || acceptNextPlayerPosition
-        pendingSeek?.let { (target, started) ->
+        pendingSeek?.let { [target, started] ->
             val elapsed = started.elapsedNow()
             val advanceMs = if (backendPlaying) elapsed.inWholeMilliseconds * playbackSpeed else 0.0
             val reached = reportedMs >= target - 250f && reportedMs <= target + advanceMs + 250f

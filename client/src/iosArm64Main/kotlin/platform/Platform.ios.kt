@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.uikit.LocalUIViewController
-import kotlinx.cinterop.ExperimentalForeignApi
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDevice
 import platform.UIKit.UIPointerInteraction
@@ -48,7 +47,6 @@ actual fun KeepScreenAwake(enabled: Boolean) {
 }
 
 @Composable
-@OptIn(ExperimentalForeignApi::class)
 internal actual fun Modifier.hidePlayerCursor(hidden: Boolean): Modifier {
     if (hidden) {
         val view = LocalUIViewController.current.view

@@ -712,7 +712,7 @@ private val DemoQueues = listOf(
             ),
             demoTrack(
                 title = "Tsubaki",
-                artist = "NUU\$HI",
+                artist = $$"NUU$HI",
                 album = "Tsubaki",
                 audioUrl = "https://files.catbox.moe/zi92mm.ogg",
                 artworkUrl = "https://files.catbox.moe/k4lqyt.jpg",
@@ -728,7 +728,7 @@ private val DemoQueues = listOf(
             ),
             demoTrack(
                 title = "Unrequited",
-                artist = "NUU\$HI",
+                artist = $$"NUU$HI",
                 album = "Fairy Tale EP",
                 audioUrl = "https://files.catbox.moe/j9rare.ogg",
                 artworkUrl = "https://files.catbox.moe/lq7oxv.jpg",

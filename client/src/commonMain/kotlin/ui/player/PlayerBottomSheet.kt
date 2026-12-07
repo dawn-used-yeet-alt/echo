@@ -293,8 +293,8 @@ fun PlayerBottomSheet(
                     }
                     gain to dismissed
                 }
-                    .onEach { (gain, _) -> controls.engine.setDismissalGain(gain) }
-                    .first { (_, dismissed) -> dismissed }
+                    .onEach { [gain, _] -> controls.engine.setDismissalGain(gain) }
+                    .first { [_, dismissed] -> dismissed }
                 if (
                     controls.queueGeneration == queueGeneration &&
                     sheetState.currentValue == SheetValue.Hidden &&

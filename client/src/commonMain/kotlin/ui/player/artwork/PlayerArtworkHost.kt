@@ -76,7 +76,7 @@ fun PreloadAdjacentArtwork(pagerState: PagerState, controls: PlayerSession) {
     val size = with(LocalDensity.current) { MaxPlayerArtworkSize.dp.roundToPx().coerceAtLeast(1) }
     LaunchedEffect(pagerState, controls, store, size, dark, surfaceScheme, generateTheme, mode) {
         snapshotFlow { pagerState.settledPage to controls.playbackOrder }
-            .collectLatest { (page, order) ->
+            .collectLatest { [page, order] ->
                 coroutineScope {
                     listOf(page - 1, page + 1).mapNotNull(order::getOrNull).forEach { entry ->
                         launch {

@@ -141,13 +141,13 @@ private fun List<Sample>.dominantColorFamily(neutralDominates: Boolean): Lab? {
     val hueRadius = 26.0
     var bestColor: Lab? = null
     var bestStrength = 0.0
-    for ((candidate, _) in weighted) {
+    for ([candidate, _] in weighted) {
         var coverage = 0.0
         var strength = 0.0
         var l = 0.0
         var a = 0.0
         var b = 0.0
-        for ((sample, weight) in weighted) {
+        for ([sample, weight] in weighted) {
             val distance = candidate.color.hueSeparationDegrees(sample.color)
             if (distance >= hueRadius) continue
             val contribution = weight * (1.0 - distance / hueRadius)
@@ -177,11 +177,11 @@ private fun List<Sample>.isMostlyGrayscale(): Boolean {
     val total = sumOf { it.population }.toDouble().coerceAtLeast(1.0)
     val colors = map { it.population to it.color.chroma }
     val grayCoverage =
-        colors.sumOf { (population, chroma) -> if (chroma < 0.012) population else 0 } / total
+        colors.sumOf { [population, chroma] -> if (chroma < 0.012) population else 0 } / total
     val nearGrayCoverage =
-        colors.sumOf { (population, chroma) -> if (chroma < 0.020) population else 0 } / total
+        colors.sumOf { [population, chroma] -> if (chroma < 0.020) population else 0 } / total
     val colorfulCoverage =
-        colors.sumOf { (population, chroma) -> if (chroma >= 0.032) population else 0 } / total
+        colors.sumOf { [population, chroma] -> if (chroma >= 0.032) population else 0 } / total
     return grayCoverage >= 0.57 || (nearGrayCoverage >= 0.87 && colorfulCoverage < 0.06)
 }
 
@@ -257,7 +257,7 @@ private fun List<Sample>.vibrantArtworkAccents(dominant: Lab, grayscale: Boolean
             .sortedByDescending { it.second }
 
     val accents = mutableListOf<Lab>()
-    for ((color, score, population) in ranked) {
+    for ([color, score, population] in ranked) {
         if (population < 0.0008 || score < 0.00075) continue
         if (accents.any { it.hueSeparationDegrees(color) < 25.0 }) continue
         accents += color
@@ -572,7 +572,7 @@ private fun contrastingTertiary(
         }
     var best: Pair<Lab, Color>? = null
     var bestScore = Double.MAX_VALUE
-    for ((index, hint) in colors.withIndex()) {
+    for ([index, hint] in colors.withIndex()) {
         // A vivid red from the image should remain red.
         val chroma = if (hints.isEmpty()) 0.18 else hint.chroma.coerceIn(0.075, 0.22)
         for (rotation in listOf(0.0, -4.0, 4.0, -8.0, 8.0)) {
@@ -603,7 +603,7 @@ private fun contrastingTertiary(
             }
         }
     }
-    return best?.let { (tint, chosen) -> tertiaryRole(tint, chosen, dark) }
+    return best?.let { [tint, chosen] -> tertiaryRole(tint, chosen, dark) }
         ?: run {
             val fallback = colors.first().withChroma(0.16)
             tertiaryRole(fallback, fallback.tone(0.90).toColor(), dark)
@@ -678,7 +678,7 @@ fun Palette?.favouriteArtworkAccent(artworkSeed: Int): Color {
             .sortedByDescending { it.second }
     val families = mutableListOf<Lab>()
     val minimumSupport = max(0.001, (ranked.firstOrNull()?.second ?: 0.0) * 0.25)
-    for ((color, support) in ranked) {
+    for ([color, support] in ranked) {
         if (support < minimumSupport) break
         if (families.none { it.hueSeparationDegrees(color) < 19.0 }) families += color
         if (families.size == 3) break
@@ -772,7 +772,7 @@ fun Palette?.artworkColorScheme(dark: Boolean, artworkSeed: Int = 0): ColorSchem
     val secondaryLab = mainColor.muted(0.62)
     val secondary = mutedDominantSecondary(mainColor, primary.color, dark)
     val tertiaryHints = samples.vibrantArtworkAccents(mainSeed, grayscale)
-    val (tertiaryLab, tertiary) =
+    val [tertiaryLab, tertiary] =
         contrastingTertiary(primary, primaryLab, tertiaryHints, dark, artworkSeed)
 
     // Keep the displayed primary container's hue in every neutral. Dark
@@ -913,7 +913,7 @@ internal fun Palette.surfaceArtworkTheme(
     val secondaryLab = harmonize(dominant.muted(if (grayscale) 0.0 else 0.48))
     val secondary = surfaceArtworkRole(secondaryLab, surfaces, dark, primary.color)
     // Reuse coherent accent-family selection and the stable per-cover fallback.
-    val (accent, _) = contrastingTertiary(
+    val [accent, _] = contrastingTertiary(
         primary, main, samples.vibrantArtworkAccents(dominant, grayscale), dark, artworkSeed,
     )
     val tertiaryLab = harmonize(accent, maxRotation = 22.0)

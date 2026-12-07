@@ -41,6 +41,7 @@ import kotlin.time.TimeSource
 private const val CrossfadeDurationMs = 10_000L
 private const val PreloadFadeHeadroomMs = 5_000L
 private const val WebBeatFftSize = 4096
+internal const val MaxPlaybackVolume = 1.5f
 
 /** Native state and analyzer events drive playback. Only an active fade needs a frame timer. */
 class PlaybackEngine(
@@ -235,7 +236,7 @@ class PlaybackEngine(
         }
 
     fun setVolume(value: Float) {
-        volume.floatValue = value.coerceIn(0f, 1f)
+        volume.floatValue = value.coerceIn(0f, MaxPlaybackVolume)
         if (volume.floatValue > 0f) lastAudibleVolume.floatValue = volume.floatValue
         applyVolumes()
     }
@@ -255,10 +256,9 @@ class PlaybackEngine(
     private fun applyVolumes() {
         decks.forEach { deck ->
             val value = (volume.floatValue * ducking * dismissalGain * deck.gain * 100.0)
-                .coerceIn(0.0, 100.0)
-            if (
-                abs(value - deck.appliedVolume) >= 0.05 || value == 0.0 && deck.appliedVolume != 0.0
-            ) {
+                .coerceIn(0.0, MaxPlaybackVolume * 100.0)
+            val muteChanged = (value == 0.0) != (deck.appliedVolume == 0.0)
+            if (muteChanged || abs(value - deck.appliedVolume) >= 0.05) {
                 val result = deck.player.setVolume(value)
                 deck.appliedVolume = value
                 if (result is KMResult.Failure)
@@ -409,8 +409,8 @@ class PlaybackEngine(
             decks = initialized
         } finally {
             // A canceled dispatcher handoff can still leave players that need to be closed.
-            unboundPlayers.forEach { runCatching { it.close() } }
-            if (decks !== initialized) initialized.forEach { runCatching { it.close() } }
+            unboundPlayers.forEach { try { it.close() } catch (_: Throwable) {} }
+            if (decks !== initialized) initialized.forEach { try { it.close() } catch (_: Throwable) {} }
         }
     }
 
@@ -919,7 +919,7 @@ class PlaybackEngine(
         decks.forEach {
             it.published = false
             it.gain = 0f
-            runCatching { it.setPlaying(false) }
+            try { it.setPlaying(false) } catch (_: Throwable) {}
         }
         applyVolumes()
         session.pause()

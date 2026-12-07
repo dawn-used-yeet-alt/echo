@@ -47,7 +47,7 @@ internal fun outsetProgressButtonPath(path: Path, distance: Float): Path {
                     it.type == PathSegment.Type.Cubic
         }.toList()
     return Path().apply {
-        for ((index, segment) in segments.asReversed().withIndex()) {
+        for ([index, segment] in segments.asReversed().withIndex()) {
             val p = segment.points
             if (index == 0) moveTo(p[p.lastIndex - 1], p[p.lastIndex])
             when (segment.type) {
