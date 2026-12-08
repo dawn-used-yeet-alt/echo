@@ -83,13 +83,58 @@ jobs:
         env:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
+          echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4 >/dev/null
+
+          pick_fastest_mirror() {
+            local fallback="$1"
+            shift
+            local best
+            best=$(printf '%s\n' "$@" | awk 'NF && !seen[$0]++' | head -n 15 | xargs -P 15 -I {} bash -c '
+              url="$1"
+              [[ "$url" == */ ]] || url="$url/"
+              out=$(curl --ipv4 --silent --location --max-time 3 --output /dev/null \
+                --write-out "%{http_code} %{time_total}" "${url}dists/noble/Release" 2>/dev/null || true)
+              code="${out%% *}"
+              time="${out#* }"
+              if [[ "$code" == "200" ]]; then
+                printf "%s %s\n" "$time" "$url"
+              fi
+            ' _ {} | sort -n | head -n 1 | awk '{print $2}')
+            echo "${best:-$fallback}"
+          }
+
+          mapfile -t archive_mirrors < <(
+            {
+              curl --ipv4 --fail --silent --max-time 5 https://mirrors.ubuntu.com/mirrors.txt ||
+                curl --ipv4 --fail --silent --max-time 5 http://mirrors.ubuntu.com/mirrors.txt ||
+                true
+              printf '%s\n' \
+                http://azure.archive.ubuntu.com/ubuntu/ \
+                http://archive.ubuntu.com/ubuntu/
+            }
+          )
+          FASTEST_ARCHIVE_MIRROR=$(pick_fastest_mirror "http://archive.ubuntu.com/ubuntu/" "${archive_mirrors[@]}")
+          echo "Using Ubuntu archive mirror: $FASTEST_ARCHIVE_MIRROR"
+          sudo sed -i "s|^URIs: .*|URIs: $FASTEST_ARCHIVE_MIRROR|" /etc/apt/sources.list.d/ubuntu.sources
+
           if [[ "$TARGET_ARCH" == "arm64" ]]; then
+            FASTEST_PORTS_MIRROR=$(pick_fastest_mirror "http://ports.ubuntu.com/ubuntu-ports/" \
+              http://ports.ubuntu.com/ubuntu-ports/ \
+              https://mirrors.edge.kernel.org/ubuntu-ports/ \
+              https://mirror.fcix.net/ubuntu-ports/ \
+              http://mirror.math.princeton.edu/pub/ubuntu-ports/ \
+              http://mirrors.ocf.berkeley.edu/ubuntu-ports/ \
+              http://ubuntu.osuosl.org/ubuntu-ports/ \
+              http://ftp.tu-chemnitz.de/pub/linux/ubuntu-ports/ \
+              http://mirror.hetzner.com/ubuntu-ports/)
+            echo "Using Ubuntu ports mirror: $FASTEST_PORTS_MIRROR"
+
             sudo dpkg --add-architecture arm64
             sudo sed -i '/^Architectures:/d' /etc/apt/sources.list.d/ubuntu.sources
             sudo sed -i '/^Types: deb$/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-            sudo tee /etc/apt/sources.list.d/ubuntu-arm64.sources >/dev/null <<'EOF'
+            sudo tee /etc/apt/sources.list.d/ubuntu-arm64.sources >/dev/null <<EOF
           Types: deb
-          URIs: http://ports.ubuntu.com/ubuntu-ports/
+          URIs: $FASTEST_PORTS_MIRROR
           Suites: noble noble-updates noble-backports noble-security
           Components: main restricted universe multiverse
           Architectures: arm64
@@ -132,7 +177,7 @@ jobs:
           SDL_COMMIT=5d7167cbc98d1a47a940b4092b3505ebd2b95a95
           SDL_ARCHIVE="$RUNNER_TEMP/SDL-$SDL_COMMIT.tar.gz"
           SDL_SOURCE="$RUNNER_TEMP/SDL-$SDL_COMMIT"
-          curl --fail --location --retry 3 \
+          curl --ipv4 --fail --location --retry 3 \
             "https://github.com/libsdl-org/SDL/archive/$SDL_COMMIT.tar.gz" \
             --output "$SDL_ARCHIVE"
           echo 'aa9e30210a0886af6ff9e62b3fb064c94e458803f0772e44e3d60e693127ad62  '"$SDL_ARCHIVE" | sha256sum --check
@@ -171,7 +216,7 @@ jobs:
         env:
           ARCH: ${{ matrix.appimage_arch }}
         run: |
-          curl --fail --location --retry 3 \
+          curl --ipv4 --fail --location --retry 3 \
             "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" \
             --output "$RUNNER_TEMP/appimagetool"
           chmod +x "$RUNNER_TEMP/appimagetool"
